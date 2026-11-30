@@ -1,0 +1,271 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trái tim ❤️</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #07020c;
+    overflow: hidden;
+    width: 100%;
+    height: 100vh;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="heart"></canvas>
+
+<script>
+const canvas = document.getElementById("heart");
+const ctx = canvas.getContext("2d");
+
+let W, H, scale;
+
+function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = window.innerWidth;
+    H = window.innerHeight;
+
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    scale = Math.min(W / 780, H / 480);
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+function neon(h, s = 0.9, v = 1) {
+    let i = Math.floor(h * 6);
+    let f = h * 6 - i;
+    let p = v * (1 - s);
+    let q = v * (1 - f * s);
+    let t = v * (1 - (1 - f) * s);
+
+    let r, g, b;
+
+    switch (i % 6) {
+        case 0: r=v; g=t; b=p; break;
+        case 1: r=q; g=v; b=p; break;
+        case 2: r=p; g=v; b=t; break;
+        case 3: r=p; g=q; b=v; break;
+        case 4: r=t; g=p; b=v; break;
+        case 5: r=v; g=p; b=q; break;
+    }
+
+    return `rgb(${r*255},${g*255},${b*255})`;
+}
+
+function point(x, y) {
+    return {
+        x: W / 2 + x * scale,
+        y: H / 2 - y * scale
+    };
+}
+
+function line(points, color, width, glow = 0) {
+    if (!points.length) return;
+
+    ctx.beginPath();
+
+    let p = point(points[0][0], points[0][1]);
+    ctx.moveTo(p.x, p.y);
+
+    for (let i = 1; i < points.length; i++) {
+        p = point(points[i][0], points[i][1]);
+        ctx.lineTo(p.x, p.y);
+    }
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width * scale;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.shadowColor = color;
+    ctx.shadowBlur = glow;
+
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+}
+
+function heartPoints(s) {
+    let pts = [];
+
+    for (let i = 0; i <= 180; i++) {
+        let a = Math.PI * 2 * i / 180;
+
+        let x = 16 * Math.pow(Math.sin(a), 3);
+
+        let y = 13 * Math.cos(a)
+            - 5 * Math.cos(2*a)
+            - 2 * Math.cos(3*a)
+            - Math.cos(4*a);
+
+        pts.push([x*s, y*s+6]);
+    }
+
+    return pts;
+}
+
+function bump(x,c,w,h) {
+    return h * Math.exp(-Math.pow((x-c)/w,2));
+}
+
+function wave(u) {
+    return bump(u,0.15,0.05,12)
+        + bump(u,0.33,0.012,-14)
+        + bump(u,0.37,0.014,95)
+        + bump(u,0.41,0.012,-30)
+        + bump(u,0.65,0.06,26);
+}
+
+function drawGrid() {
+    ctx.strokeStyle = "rgba(180,40,180,0.13)";
+    ctx.lineWidth = 1;
+
+    for (let x = -360; x <= 360; x += 30) {
+        line([[x,-240],[x,240]], "rgba(180,40,180,0.13)", 1);
+    }
+
+    for (let y = -240; y <= 240; y += 30) {
+        line([[-390,y],[390,y]], "rgba(180,40,180,0.13)", 1);
+    }
+}
+
+function drawECG() {
+    let total = 4 * 190;
+    let pts = [];
+
+    for (let i = 0; i <= total; i++) {
+        let beat = Math.floor(i / 190);
+        let amp = 1 + 0.35 * (beat === 3 ? 1 : 0);
+
+        let y = wave((i % 190) / 190) * amp;
+        let x = -380 + 760 * i / total;
+
+        pts.push([x,y]);
+    }
+
+    for (let k = 0; k < total; k += 20) {
+        line(
+            pts.slice(k,k+21),
+            neon(0.5 + 0.42*k/total),
+            3,
+            8
+        );
+    }
+}
+
+function drawHearts(time) {
+    let pulse = 1 + 0.055 * Math.sin(time * 0.004);
+
+    for (let i = 1; i <= 36; i++) {
+        let d = i / 36;
+        let color = neon(0.88 + 0.12*d, 0.55+0.45*d);
+
+        line(
+            heartPoints(10.5*d*pulse),
+            color,
+            2.5,
+            8
+        );
+    }
+
+    for (let i = 0; i < 6; i++) {
+        let v = 0.9 - i*0.14;
+
+        line(
+            heartPoints((11.4+i*0.55)*pulse),
+            neon(0.95,0.8,v),
+            2,
+            12
+        );
+    }
+}
+
+let random = (function() {
+    let seed = 3;
+
+    return function() {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+    };
+})();
+
+let sparkles = [];
+
+for (let i = 0; i < 140; i++) {
+    let a = random()*Math.PI*2;
+    let r = 185 + random()*45;
+
+    sparkles.push({
+        x: r*Math.cos(a),
+        y: r*Math.sin(a),
+        size: 2 + random()*3,
+        hue: [0.9,0.97,0.55][Math.floor(random()*3)],
+        phase: random()*6.28
+    });
+}
+
+function drawSparkles(time) {
+    sparkles.forEach(s => {
+        let alpha = 0.35 + 0.65 *
+            Math.abs(Math.sin(time*0.002+s.phase));
+
+        let p = point(s.x*1.4,s.y*0.95);
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = neon(s.hue,0.5);
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 12;
+
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,s.size*scale,0,Math.PI*2);
+        ctx.fill();
+    });
+
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+}
+
+function animate(time) {
+    ctx.clearRect(0,0,W,H);
+
+    ctx.fillStyle = "#07020c";
+    ctx.fillRect(0,0,W,H);
+
+    ctx.save();
+
+    drawGrid();
+    drawECG();
+    drawHearts(time);
+    drawSparkles(time);
+
+    ctx.restore();
+
+    requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+
+</body>
+</html>
